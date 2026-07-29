@@ -1,0 +1,111 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma-client"
+}
+
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum Role {
+  SUPER_ADMIN
+  OPERATOR
+  CALLER
+  CLIENT
+}
+
+enum BusinessType {
+  HOTEL
+  RESTAURANT
+  PHARMACY
+  OTHER
+}
+
+enum RecordStatus {
+  PENDING_VALIDATION
+  VALID
+  INVALID
+  ASSIGNED
+  IN_PROGRESS
+  COMPLETED
+  REJECTED
+}
+
+enum JobStatus {
+  ASSIGNED
+  IN_PROGRESS
+  SUBMITTED
+  APPROVED
+  REASSIGNED
+}
+
+model User {
+  id              String        @id @default(uuid())
+  email           String        @unique
+  role            Role
+  name            String?
+  active          Boolean       @default(true)
+  createdAt       DateTime      @default(now())
+
+  clientProfile   ClientProfile?
+  jobsAsCaller    Job[]         @relation("CallerJobs")
+  jobsAsOperator  Job[]         @relation("OperatorJobs")
+  createdBy       User?         @relation("UserCreatedBy", fields: [createdById], references: [id])
+  createdById     String?
+  createdUsers    User[]        @relation("UserCreatedBy")
+}
+
+model ClientProfile {
+  id            String         @id @default(uuid())
+  user          User           @relation(fields: [userId], references: [id])
+  userId        String         @unique
+  businessName  String
+  businessType  BusinessType
+  createdAt     DateTime       @default(now())
+
+  customerRecords CustomerRecord[]
+}
+
+model CustomerRecord {
+  id             String        @id @default(uuid())
+  client         ClientProfile @relation(fields: [clientId], references: [id])
+  clientId       String
+  customerName   String
+  phone          String
+  email          String?
+  serviceDetail  String
+  visitDate      DateTime?
+  status         RecordStatus  @default(PENDING_VALIDATION)
+  phoneValid     Boolean?      @default(true)
+  createdAt      DateTime      @default(now())
+
+  job            Job?
+}
+
+model Job {
+  id               String    @id @default(uuid())
+  customerRecord   CustomerRecord @relation(fields: [customerRecordId], references: [id])
+  customerRecordId String    @unique
+  caller           User?     @relation("CallerJobs", fields: [callerId], references: [id])
+  callerId         String?
+  operator         User?     @relation("OperatorJobs", fields: [operatorId], references: [id])
+  operatorId       String?
+  status           JobStatus @default(ASSIGNED)
+  assignedAt       DateTime  @default(now())
+  submittedAt      DateTime?
+  reviewedAt       DateTime?
+
+  feedback         Feedback?
+}
+
+model Feedback {
+  id           String   @id @default(uuid())
+  job          Job      @relation(fields: [jobId], references: [id])
+  jobId        String   @unique
+  rating       Int
+  comments     String?
+  submittedAt  DateTime @default(now())
+}
