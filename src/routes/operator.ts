@@ -395,6 +395,164 @@ router.post('/records', async (req: Request, res: Response) => {
   res.status(201).json({ count: created.count })
 })
 
+/**
+ * @openapi
+ * /operator/jobs:
+ *   get:
+ *     tags: [Operator]
+ *     summary: List jobs with customer record, caller, and feedback — for the review queue
+ *     parameters:
+ *       - in: query
+ *         name: status
+ *         schema:
+ *           type: string
+ *       - in: query
+ *         name: page
+ *         schema:
+ *           type: integer
+ *     responses:
+ *       200:
+ *         description: Paginated job list
+ */
+router.get('/jobs', async (req: Request, res: Response) => {
+  const page = parseInt((req.query.page as string) || '1', 10)
+  const pageSize = 20
+  const status = req.query.status as string | undefined
+
+  const where = {
+    ...(status ? { status: status as any } : {}),
+  }
+
+  const [jobs, total] = await Promise.all([
+    prisma.job.findMany({
+      where,
+      include: {
+        customerRecord: true,
+        caller: { select: { id: true, name: true, email: true } },
+        feedback: true,
+      },
+      orderBy: { assignedAt: 'desc' },
+      skip: (page - 1) * pageSize,
+      take: pageSize,
+    }),
+    prisma.job.count({ where }),
+  ])
+
+  res.json({ jobs, total, page, pageSize })
+})
+
+/**
+ * @openapi
+ * /operator/jobs/{id}/approve:
+ *   patch:
+ *     tags: [Operator]
+ *     summary: Approve a submitted job's feedback
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200:
+ *         description: Job approved
+ *       400:
+ *         description: Job not in SUBMITTED status
+ *       404:
+ *         description: Job not found
+ */
+router.patch('/jobs/:id/approve', async (req: Request, res: Response) => {
+  const job = await prisma.job.findUnique({ where: { id: req.params.id } })
+
+  if (!job) {
+    res.status(404).json({ error: 'Job not found' })
+    return
+  }
+  if (job.status !== 'SUBMITTED') {
+    res.status(400).json({ error: 'Job must be SUBMITTED to approve' })
+    return
+  }
+
+  const updated = await prisma.job.update({
+    where: { id: job.id },
+    data: { status: 'APPROVED', reviewedAt: new Date() },
+  })
+
+  res.json({ job: updated })
+})
+
+const rejectSchema = z.object({ callerId: z.string().min(1) })
+
+/**
+ * @openapi
+ * /operator/jobs/{id}/reject:
+ *   patch:
+ *     tags: [Operator]
+ *     summary: Reject a submitted job's feedback and reassign it to a caller
+ *     description: Discards the existing feedback and reopens the job for a fresh call attempt. No audit history is kept for the rejected feedback.
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: string
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [callerId]
+ *             properties:
+ *               callerId: { type: string }
+ *     responses:
+ *       200:
+ *         description: Job reassigned
+ *       400:
+ *         description: Invalid body, or job not in SUBMITTED status
+ *       404:
+ *         description: Job or caller not found
+ */
+router.patch('/jobs/:id/reject', async (req: Request, res: Response) => {
+  const parsed = rejectSchema.safeParse(req.body)
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid request body', details: parsed.error.flatten() })
+    return
+  }
+
+  const job = await prisma.job.findUnique({ where: { id: req.params.id }, include: { feedback: true } })
+  if (!job) {
+    res.status(404).json({ error: 'Job not found' })
+    return
+  }
+  if (job.status !== 'SUBMITTED') {
+    res.status(400).json({ error: 'Job must be SUBMITTED to reject' })
+    return
+  }
+
+  const caller = await prisma.user.findUnique({ where: { id: parsed.data.callerId } })
+  if (!caller || caller.role !== 'CALLER') {
+    res.status(404).json({ error: 'Caller not found' })
+    return
+  }
+
+  if (job.feedback) {
+    await prisma.feedback.delete({ where: { id: job.feedback.id } })
+  }
+
+  const updated = await prisma.job.update({
+    where: { id: job.id },
+    data: {
+      callerId: caller.id,
+      status: 'ASSIGNED',
+      assignedAt: new Date(),
+      submittedAt: null,
+      reviewedAt: new Date(), // tracks when Operator acted on it, even though it's not "approved"
+    },
+  })
+
+  res.json({ job: updated })
+})
 
 
 export default router

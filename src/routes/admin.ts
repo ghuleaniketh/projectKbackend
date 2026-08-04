@@ -192,6 +192,48 @@ router.get('/clients', async (_req: Request, res: Response) => {
 
 /**
  * @openapi
+ * /admin/members:
+ *   get:
+ *     tags: [Admin]
+ *     summary: List all members (users of every role)
+ *     description: >
+ *       Returns every user regardless of role, with their active status and
+ *       (for CLIENT users) their business info and customer-record count.
+ *       Intended for the Super Admin Members page, which does role filtering
+ *       and search client-side.
+ *     responses:
+ *       200:
+ *         description: Flat list of all members with role and status
+ */
+router.get('/members', async (_req: Request, res: Response) => {
+  const users = await prisma.user.findMany({
+    include: {
+      clientProfile: {
+        include: { _count: { select: { customerRecords: true } } },
+      },
+    },
+    orderBy: { createdAt: 'desc' },
+  })
+
+  // Flatten to a shape the Members table can render directly. Business fields
+  // are only present for CLIENT users; everything else gets nulls.
+  const members = users.map((u) => ({
+    id: u.id,
+    name: u.name ?? null,
+    email: u.email,
+    role: u.role,
+    active: u.active,
+    createdAt: u.createdAt,
+    businessName: u.clientProfile?.businessName ?? null,
+    businessType: u.clientProfile?.businessType ?? null,
+    recordCount: u.clientProfile?._count.customerRecords ?? 0,
+  }))
+
+  res.json({ members })
+})
+
+/**
+ * @openapi
  * /admin/users:
  *   post:
  *     tags: [Admin]
