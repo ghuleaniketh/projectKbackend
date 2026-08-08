@@ -207,7 +207,7 @@ router.patch('/records/:id', async (req: Request, res: Response) => {
   const clientProfile = await getClientProfileOrFail(req, res)
   if (!clientProfile) return
 
-  const { id } = req.params
+  const { id } = req.params as { id: string }
   const record = await prisma.customerRecord.findFirst({
     where: { id, clientId: clientProfile.id },
   })
@@ -268,7 +268,7 @@ router.delete('/records/:id', async (req: Request, res: Response) => {
 
   const { id } = req.params
   const record = await prisma.customerRecord.findFirst({
-    where: { id, clientId: clientProfile.id },
+    where: { id: Array.isArray(id) ? id[0] : id, clientId: clientProfile.id },
   })
 
   if (!record) {
@@ -281,7 +281,7 @@ router.delete('/records/:id', async (req: Request, res: Response) => {
     return
   }
 
-  await prisma.customerRecord.delete({ where: { id } })
+  await prisma.customerRecord.delete({ where: { id: record.id } })
   res.json({ message: 'Record deleted' })
 })
 

@@ -1,4 +1,5 @@
 import { Router, Request, Response } from 'express'
+import { Prisma } from '@prisma/client'
 import { z } from 'zod'
 import { requireSession } from '../middleware/requireSession'
 import { requireRole } from '../middleware/requireRole'
@@ -98,8 +99,9 @@ router.get('/jobs', async (req: Request, res: Response) => {
  *         description: Job not found
  */
 router.get('/jobs/:id', async (req: Request, res: Response) => {
+  const jobId = req.params.id as string
   const job = await prisma.job.findUnique({
-    where: { id: req.params.id },
+    where: { id: jobId },
     include: { customerRecord: { include: { client: true } }, feedback: true },
   })
 
@@ -138,7 +140,7 @@ router.get('/jobs/:id', async (req: Request, res: Response) => {
  *         description: Job not found
  */
 router.patch('/jobs/:id/start', async (req: Request, res: Response) => {
-  const job = await prisma.job.findUnique({ where: { id: req.params.id } })
+  const job = await prisma.job.findUnique({ where: { id: String(req.params.id) } })
 
   if (!job) {
     res.status(404).json({ error: 'Job not found' })
@@ -205,7 +207,7 @@ router.post('/jobs/:id/feedback', async (req: Request, res: Response) => {
     return
   }
 
-  const job = await prisma.job.findUnique({ where: { id: req.params.id }, include: { feedback: true } })
+  const job = await prisma.job.findUnique({ where: { id: Array.isArray(req.params.id) ? req.params.id[0] : req.params.id }, include: { feedback: true } })
 
   if (!job) {
     res.status(404).json({ error: 'Job not found' })
@@ -260,7 +262,7 @@ router.get('/completed', async (req: Request, res: Response) => {
   const page = parseInt((req.query.page as string) || '1', 10)
   const pageSize = 20
 
-  const where = { callerId, status: { in: ['SUBMITTED', 'APPROVED'] as const } }
+  const where = { callerId, status: { in: ['SUBMITTED', 'APPROVED'] as any } }
 
   const [jobs, total] = await Promise.all([
     prisma.job.findMany({

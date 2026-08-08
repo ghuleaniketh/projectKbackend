@@ -92,7 +92,8 @@ router.get('/records', async (req: Request, res: Response) => {
  *         description: Record not found
  */
 router.patch('/records/:id/validate', async (req: Request, res: Response) => {
-  const { id } = req.params
+  const idParam = req.params.id
+  const id = Array.isArray(idParam) ? idParam[0] : idParam
   const record = await prisma.customerRecord.findUnique({ where: { id } })
 
   if (!record) {
@@ -462,7 +463,9 @@ router.get('/jobs', async (req: Request, res: Response) => {
  *         description: Job not found
  */
 router.patch('/jobs/:id/approve', async (req: Request, res: Response) => {
-  const job = await prisma.job.findUnique({ where: { id: req.params.id } })
+  const idParam = req.params.id
+  const id = Array.isArray(idParam) ? idParam[0] : idParam
+  const job = await prisma.job.findUnique({ where: { id } })
 
   if (!job) {
     res.status(404).json({ error: 'Job not found' })
@@ -520,7 +523,9 @@ router.patch('/jobs/:id/reject', async (req: Request, res: Response) => {
     return
   }
 
-  const job = await prisma.job.findUnique({ where: { id: req.params.id }, include: { feedback: true } })
+  const idParam = req.params.id
+  const id = Array.isArray(idParam) ? idParam[0] : idParam
+  const job = await prisma.job.findUnique({ where: { id }, include: { feedback: true } })
   if (!job) {
     res.status(404).json({ error: 'Job not found' })
     return

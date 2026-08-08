@@ -40,5 +40,5 @@ app.use('/api/caller', callerRoutes)
  */
 app.get('/api/health', (_req, res) => res.json({ status: 'ok' }))
 
-const PORT = process.env.PORT || 5000
-app.listen(PORT, () => console.log(`CallSync backend running on port ${PORT}`))
+const PORT = process.env.PORT
+app.listen(PORT, () => console.log(`Bro CallSync backend running on port ${PORT}`))

@@ -320,7 +320,12 @@ router.post('/users', async (req: Request, res: Response) => {
  *         description: User not found
  */
 router.patch('/users/:id/status', async (req: Request, res: Response) => {
-  const { id } = req.params
+  const idParam = req.params.id
+  const id = Array.isArray(idParam) ? idParam[0] : idParam
+  if (!id) {
+    res.status(400).json({ error: 'Invalid user id' })
+    return
+  }
   const { active } = req.body
 
   if (typeof active !== 'boolean') {

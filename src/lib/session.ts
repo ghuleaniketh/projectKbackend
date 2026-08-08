@@ -24,8 +24,8 @@ export function verifySession(token: string): SessionPayload {
 export const SESSION_COOKIE_NAME = 'callsync_session'
 
 export const sessionCookieOptions = {
-  httpOnly: true, // not readable by JS in the browser — protects against XSS token theft
-  secure: process.env.NODE_ENV === 'production', // HTTPS-only in production (EC2 behind HTTPS)
-  sameSite: 'lax' as const, // adjust to 'none' if frontend and backend end up on different domains in prod (requires secure: true)
-  maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days, matches SESSION_EXPIRY
+  httpOnly: true,
+  secure: process.env.NODE_ENV === 'production',
+  sameSite: process.env.NODE_ENV === 'production' ? 'none' as const : 'lax' as const,
+  maxAge: 7 * 24 * 60 * 60 * 1000,
 }
